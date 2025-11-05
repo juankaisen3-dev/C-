@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+     <!-- app -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<!-- Service Worker pour mode hors-ligne -->
+<script>
+if('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js');
+}
+</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C++ IDE Mobile - Éditeur Complet pour Microcontrôleurs</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.15.0/ace.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.15.0/mode-c_cpp.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.15.0/theme-monokai.js"></script>
+    <style>
+        :root {
+            --primary: #2e86de;
+            --primary-dark: #1e6ec8;
+            --secondary: #2d3436;
+            --accent: #00d2d3;
+            --light: #f8f9fa;
+            --dark: #2d3436;
+            --success: #00b894;
+            --warning: #fdcb6e;
+            --danger: #d63031;
+            --gray: #636e72;
+            --gray-light: #dfe6e9;
+            --sidebar-width: 280px;
+            --header-height: 60px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background: var(--light);
+            color: var(--dark);
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--secondary);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: var(--primary);
+            text-align: center;
+        }
+
+        .sidebar-menu {
+            flex: 1;
+            padding: 20px 0;
+            overflow-y: auto;
+        }
+
+        .menu-item {
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            transition: background 0.3s;
+            border-left: 4px solid transparent;
+        }
+
+        .menu-item:hover, .menu-item.active {
+            background: rgba(255,255,255,0.1);
+            border-left-color: var(--accent);
+        }
+
+        .menu-item i {
+            width: 20px;
+            text-align: center;
+        }
+
+        .menu-content {
+            display: none;
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .menu-content.active {
+            display: block;
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        /* Header */
+        .header {
+            height: var(--header-height);
+            background: white;
+            border-bottom: 1px solid var(--gray-light);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: white;
+        }
+
+        .btn-warning {
+            background: var(--warning);
+            color: var(--dark);
+        }
+
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        /* Editor Area */
+        .editor-area {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .file-explorer {
+            width: 250px;
+            background: var(--gray-light);
+            border-right: 1px solid #ccc;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .file-explorer-header {
+            padding: 15px;
+            background: #e9ecef;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .file-tree {
+            flex: 1;
+            list-style: none;
+            padding: 15px;
+            overflow-y: auto;
+        }
+
+        .file-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 4px;
+            margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .file-item:hover {
+            background: rgba(0,0,0,0.1);
+        }
+
+        .file-item.active {
+            background: var(--primary);
+            color: white;
+        }
+
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .editor-tabs {
+            display: flex;
+            background: #f1f3f4;
+            border-bottom: 1px solid #ccc;
+            overflow-x: auto;
+        }
+
+        .editor-tab {
+            padding: 12px 20px;
+            background: #e9ecef;
+            border-right: 1px solid #ccc;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            min-width: 150px;
+        }
+
+        .editor-tab.active {
+            background: white;
+            border-bottom: 2px solid var(--primary);
+        }
+
+        .tab-close {
+            margin-left: 8px;
+            cursor: pointer;
+            opacity: 0.7;
+        }
+
+        .tab-close:hover {
+            opacity: 1;
+        }
+
+        .code-editor {
+            flex: 1;
+            background: #1e1e1e;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #editor {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+        }
+
+        /* Terminal */
+        .terminal {
+            height: 200px;
+            background: #1e1e1e;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            padding: 10px;
+            overflow-y: auto;
+            border-top: 1px solid #555;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .terminal-output {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .terminal-input {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 5px;
+        }
+
+        .terminal-prompt {
+            color: var(--accent);
+        }
+
+        .terminal-input input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            outline: none;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        .microcontroller-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .micro-item {
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .micro-item:hover {
+            border-color: var(--primary);
+            transform: translateY(-2px);
+        }
+
+        .micro-item.selected {
+            border-color: var(--primary);
+            background: rgba(46, 134, 222, 0.1);
+        }
+
+        /* Mobile Toggle */
+        .mobile-toggle {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            margin-right: 15px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                height: 100vh;
+                transform: translateX(-100%);
+            }
+
+            .sidebar.active {
+                transform: translateX(0);
+            }
+
+            .mobile-toggle {
+                display: block;
+            }
+
+            .file-explorer {
+                width: 200px;
+            }
+
+            .header-actions {
+                flex-wrap: wrap;
+            }
+
+            .btn {
+                padding: 6px 12px;
+                font-size: 0.9rem;
+            }
+
+            .editor-tab {
+                min-width: 120px;
+                padding: 10px 15px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .file-explorer {
+                width: 150px;
+            }
+
+            .btn span {
+                display: none;
+            }
+
+            .btn i {
+                margin: 0;
+            }
+
+            .editor-tab {
+                min-width: 100px;
+                padding: 8px 12px;
+            }
+        }
+
+        .library-item {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            display: flex;
+            justify-content: between;
+            align-items: center;
+        }
+
+        .library-item:hover {
+            background: #f8f9fa;
+        }
+
+        .project-item {
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            cursor: pointer;
+        }
+
+        .project-item:hover {
+            background: #f8f9fa;
+        }
+
+        .help-section {
+            margin-bottom: 20px;
+        }
+
+        .help-section h4 {
+            margin-bottom: 10px;
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-microchip"></i> C++ IDE</h2>
+                <p>Microcontrôleurs</p>
+            </div>
+            <div class="sidebar-menu">
+                <div class="menu-item active" data-target="editor-content">
+                    <i class="fas fa-file-code"></i>
+                    <span>Éditeur</span>
+                </div>
+                
+                <div class="menu-item" data-target="projects-content">
+                    <i class="fas fa-project-diagram"></i>
+                    <span>Projets</span>
+                </div>
+                
+                <div class="menu-item" data-target="compiler-content">
+                    <i class="fas fa-cog"></i>
+                    <span>Compilateur</span>
+                </div>
+                
+                <div class="menu-item" data-target="microcontrollers-content">
+                    <i class="fas fa-microchip"></i>
+                    <span>Microcontrôleurs</span>
+                </div>
+                
+                <div class="menu-item" data-target="libraries-content">
+                    <i class="fas fa-book"></i>
+                    <span>Bibliothèques</span>
+                </div>
+                
+                <div class="menu-item" data-target="downloads-content">
+                    <i class="fas fa-download"></i>
+                    <span>Téléchargements</span>
+                </div>
+                
+                <div class="menu-item" data-target="help-content">
+                    <i class="fas fa-question-circle"></i>
+                    <span>Aide</span>
+                </div>
+            </div>
+
+            <!-- Menu Contents -->
+            <div class="menu-content active" id="editor-content">
+                <h4>Fichiers récents</h4>
+                <div class="file-item" onclick="openFile('main.cpp')">
+                    <i class="fas fa-file-code"></i> main.cpp
+                </div>
+                <div class="file-item" onclick="openFile('config.h')">
+                    <i class="fas fa-file-alt"></i> config.h
+                </div>
+            </div>
+
+            <div class="menu-content" id="projects-content">
+                <button class="btn btn-primary" onclick="showNewProjectModal()" style="width: 100%; margin-bottom: 15px;">
+                    <i class="fas fa-plus"></i> Nouveau Projet
+                </button>
+                <div id="projects-list">
+                    <!-- Projects will be loaded here -->
+                </div>
+            </div>
+
+            <div class="menu-content" id="compiler-content">
+                <h4>Options de compilation</h4>
+                <div class="form-group">
+                    <label>Optimisation</label>
+                    <select class="form-control" id="optimization-level">
+                        <option value="-O0">Aucune (-O0)</option>
+                        <option value="-O1">Faible (-O1)</option>
+                        <option value="-O2" selected>Standard (-O2)</option>
+                        <option value="-O3">Élevée (-O3)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Avertissements</label>
+                    <select class="form-control" id="warnings-level">
+                        <option value="-w">Désactivés</option>
+                        <option value="-Wall" selected>Tous</option>
+                        <option value="-Wextra">Extra</option>
+                    </select>
+                </div>
+                <button class="btn btn-success" onclick="compileCode()" style="width: 100%;">
+                    <i class="fas fa-play"></i> Compiler
+                </button>
+            </div>
+
+            <div class="menu-content" id="microcontrollers-content">
+                <h4>Microcontrôleurs</h4>
+                <div class="microcontroller-grid" id="microcontroller-list">
+                    <!-- Microcontrollers will be loaded here -->
+                </div>
+                <button class="btn btn-primary" onclick="showMicrocontrollerModal()" style="width: 100%; margin-top: 15px;">
+                    <i class="fas fa-cog"></i> Configurer
+                </button>
+            </div>
+
+            <div class="menu-content" id="libraries-content">
+                <h4>Bibliothèques disponibles</h4>
+                <div id="libraries-list">
+                    <!-- Libraries will be loaded here -->
+                </div>
+                <button class="btn btn-primary" onclick="loadLibraries()" style="width: 100%; margin-top: 15px;">
+                    <i class="fas fa-sync"></i> Actualiser
+                </button>
+            </div>
+
+            <div class="menu-content" id="downloads-content">
+                <h4>Téléchargements</h4>
+                <div id="downloads-list">
+                    <!-- Downloads will be shown here -->
+                </div>
+            </div>
+
+            <div class="menu-content" id="help-content">
+                <div class="help-section">
+                    <h4>Raccourcis clavier</h4>
+                    <p>Ctrl+S : Sauvegarder</p>
+                    <p>Ctrl+C : Compiler</p>
+                    <p>Ctrl+U : Téléverser</p>
+                </div>
+                <div class="help-section">
+                    <h4>Documentation</h4>
+                    <p><a href="#" onclick="showDocumentation()">Guide d'utilisation</a></p>
+                    <p><a href="#" onclick="showAPIDocs()">API C++</a></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Header -->
+            <div class="header">
+                <div class="header-left" style="display: flex; align-items: center;">
+                    <div class="mobile-toggle" id="mobileToggle">
+                        <i class="fas fa-bars"></i>
+                    </div>
+                    <h3 id="current-file">main.cpp - Projet Arduino</h3>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="compileCode()">
+                        <i class="fas fa-play"></i>
+                        <span>Compiler</span>
+                    </button>
+                    <button class="btn btn-success" onclick="uploadCode()">
+                        <i class="fas fa-upload"></i>
+                        <span>Téléverser</span>
+                    </button>
+                    <button class="btn btn-warning" onclick="saveCode()">
+                        <i class="fas fa-save"></i>
+                        <span>Sauvegarder</span>
+                    </button>
+                    <button class="btn btn-danger" onclick="newFile()">
+                        <i class="fas fa-file"></i>
+                        <span>Nouveau</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Editor Area -->
+            <div class="editor-area">
+                <!-- File Explorer -->
+                <div class="file-explorer">
+                    <div class="file-explorer-header">
+                        <h4>Explorateur de fichiers</h4>
+                    </div>
+                    <ul class="file-tree" id="file-tree">
+                        <li class="file-item active" data-file="main.cpp">
+                            <i class="fas fa-file-code"></i>
+                            main.cpp
+                        </li>
+                        <li class="file-item" data-file="config.h">
+                            <i class="fas fa-file-alt"></i>
+                            config.h
+                        </li>
+                        <li class="file-item" data-file="pins.h">
+                            <i class="fas fa-file-alt"></i>
+                            pins.h
+                        </li>
+                        <li class="file-item">
+                            <i class="fas fa-folder"></i>
+                            lib/
+                        </li>
+                        <li class="file-item">
+                            <i class="fas fa-folder"></i>
+                            src/
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Code Editor -->
+                <div class="editor-container">
+                    <div class="editor-tabs" id="editor-tabs">
+                        <div class="editor-tab active" data-file="main.cpp">
+                            <i class="fas fa-file-code"></i>
+                            main.cpp
+                            <span class="tab-close" onclick="closeTab('main.cpp')"><i class="fas fa-times"></i></span>
+                        </div>
+                    </div>
+                    <div class="code-editor">
+                        <div id="editor"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Terminal -->
+            <div class="terminal">
+                <div class="terminal-output" id="terminal-output">
+                    <div class="terminal-line">
+                        <span class="terminal-prompt">$</span> C++ IDE Mobile - Prêt pour la compilation
+                    </div>
+                    <div class="terminal-line">
+                        <span class="terminal-prompt">$</span> Support: Arduino, ESP32, STM32, PIC
+                    </div>
+                </div>
+                <div class="terminal-input">
+                    <span class="terminal-prompt">$</span>
+                    <input type="text" id="terminal-input" placeholder="Tapez une commande...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div class="modal" id="newProjectModal">
+        <div class="modal-content">
+            <h3>Nouveau Projet</h3>
+            <div class="form-group">
+                <label>Nom du projet</label>
+                <input type="text" class="form-control" id="project-name" placeholder="MonProjet">
+            </div>
+            <div class="form-group">
+                <label>Type de projet</label>
+                <select class="form-control" id="project-type">
+                    <option value="arduino">Arduino</option>
+                    <option value="esp32">ESP32</option>
+                    <option value="stm32">STM32</option>
+                    <option value="avr">AVR</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Modèle</label>
+                <select class="form-control" id="project-template">
+                    <option value="blank">Projet vide</option>
+                    <option value="blink">LED Clignotante</option>
+                    <option value="sensor">Capteur</option>
+                    <option value="motor">Contrôle Moteur</option>
+                </select>
+            </div>
+            <button class="btn btn-success" onclick="createNewProject()">Créer le projet</button>
+            <button class="btn btn-danger" onclick="hideModal('newProjectModal')">Annuler</button>
+        </div>
+    </div>
+
+    <div class="modal" id="microcontrollerModal">
+        <div class="modal-content">
+            <h3>Configuration Microcontrôleur</h3>
+            <div class="form-group">
+                <label>Port série</label>
+                <select class="form-control" id="serial-port">
+                    <option value="auto">Détection automatique</option>
+                    <option value="com3">COM3</option>
+                    <option value="com4">COM4</option>
+                    <option value="/dev/ttyUSB0">/dev/ttyUSB0</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Vitesse (baud)</label>
+                <select class="form-control" id="baud-rate">
+                    <option value="9600">9600</option>
+                    <option value="115200" selected>115200</option>
+                    <option value="230400">230400</option>
+                </select>
+            </div>
+            <button class="btn btn-success" onclick="saveMicrocontrollerConfig()">Sauvegarder</button>
+            <button class="btn btn-danger" onclick="hideModal('microcontrollerModal')">Annuler</button>
+        </div>
+    </div>
+
+    <script>
+        // Variables globales
+        let currentProject = {
+            name: "MonProjet",
+            type: "arduino",
+            files: {
+                "main.cpp": `// Programme C++ pour microcontrôleur Arduino
+#include <Arduino.h>
+
+// Configuration des broches
+const int LED_PIN = 13;
+const int BUTTON_PIN = 2;
+
+// Variables globales
+bool ledState = false;
+unsigned long lastDebounceTime = 0;
+const unsigned long debounceDelay = 50;
+
+void setup() {
+    // Initialisation des broches
+    pinMode(LED_PIN, OUTPUT);
+    pinMode(BUTTON_PIN, INPUT_PULLUP);
+    
+    // Démarrage de la communication série
+    Serial.begin(9600);
+    Serial.println("Système initialisé");
+}
+
+void loop() {
+    // Lecture de l'état du bouton
+    int buttonState = digitalRead(BUTTON_PIN);
+    
+    // Gestion de l'anti-rebond
+    if (buttonState == LOW) {
+        if ((millis() - lastDebounceTime) > debounceDelay) {
+            ledState = !ledState;
+            digitalWrite(LED_PIN, ledState);
+            lastDebounceTime = millis();
+            
+            Serial.print("LED: ");
+            Serial.println(ledState ? "ON" : "OFF");
+        }
+    }
+    
+    delay(10);
+}`
+            }
+        };
+        
+        let openTabs = ["main.cpp"];
+        let aceEditor;
+
+        // Initialisation
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeIDE();
+            loadProjects();
+            loadMicrocontrollers();
+            loadLibraries();
+            setupTerminal();
+        });
+
+        function initializeIDE() {
+            // Initialiser l'éditeur ACE
+            aceEditor = ace.edit("editor");
+            aceEditor.setTheme("ace/theme/monokai");
+            aceEditor.session.setMode("ace/mode/c_cpp");
+            aceEditor.setValue(currentProject.files["main.cpp"], -1);
+            aceEditor.setOptions({
+                fontSize: "14pt",
+                showPrintMargin: false,
+                wrap: true,
+                enableBasicAutocompletion: true,
+                enableLiveAutocompletion: true
+            });
+
+            // Gestion du menu mobile
+            const mobileToggle = document.getElementById('mobileToggle');
+            const sidebar = document.getElementById('sidebar');
+            mobileToggle.addEventListener('click', () => {
+                sidebar.classList.toggle('active');
+            });
+
+            // Navigation du menu
+            document.querySelectorAll('.menu-item').forEach(item => {
+                item.addEventListener('click', function() {
+                    const target = this.getAttribute('data-target');
+                    showMenuContent(target);
+                    this.classList.add('active');
+                });
+            });
+
+            // Gestion des fichiers
+            document.querySelectorAll('.file-item[data-file]').forEach(item => {
+                item.addEventListener('click', function() {
+                    const file = this.getAttribute('data-file');
+                    openFile(file);
+                });
+            });
+        }
+
+        function showMenuContent(targetId) {
+            // Cacher tous les contenus de menu
+            document.querySelectorAll('.menu-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Désactiver tous les items de menu
+            document.querySelectorAll('.menu-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            
+            // Afficher le contenu cible
+            document.getElementById(targetId).classList.add('active');
+        }
+
+        // Gestion des projets
+        function loadProjects() {
+            const projects = [
+                { name: "Projet LED", type: "arduino", lastModified: "2024-01-15" },
+                { name: "Capteur Température", type: "esp32", lastModified: "2024-01-10" },
+                { name: "Contrôle Moteur", type: "stm32", lastModified: "2024-01-08" }
+            ];
+            
+            const projectsList = document.getElementById('projects-list');
+            projectsList.innerHTML = '';
+            
+            projects.forEach(project => {
+                const projectEl = document.createElement('div');
+                projectEl.className = 'project-item';
+                projectEl.innerHTML = `
+                    <h5>${project.name}</h5>
+                    <small>${project.type} - ${project.lastModified}</small>
+                `;
+                projectEl.onclick = () => loadProject(project.name);
+                projectsList.appendChild(projectEl);
+            });
+        }
+
+        function showNewProjectModal() {
+            document.getElementById('newProjectModal').classList.add('active');
+        }
+
+        function createNewProject() {
+            const name = document.getElementById('project-name').value || "NouveauProjet";
+            const type = document.getElementById('project-type').value;
+            const template = document.getElementById('project-template').value;
+            
+            currentProject = {
+                name: name,
+                type: type,
+                files: getTemplateCode(template, type)
+            };
+            
+            // Mettre à jour l'éditeur
+            aceEditor.setValue(currentProject.files["main.cpp"], -1);
+            document.getElementById('current-file').textContent = `main.cpp - ${name}`;
+            
+            addToTerminal(`✅ Nouveau projet "${name}" créé (${type})`);
+            hideModal('newProjectModal');
+            loadProjects();
+        }
+
+        function getTemplateCode(template, type) {
+            const templates = {
+                blank: `// ${type.toUpperCase()} - Projet vide
+#include <Arduino.h>
+
+void setup() {
+    // Initialisation
+}
+
+void loop() {
+    // Code principal
+}`,
+                blink: `// ${type.toUpperCase()} - LED Clignotante
+#include <Arduino.h>
+
+const int LED_PIN = 13;
+
+void setup() {
+    pinMode(LED_PIN, OUTPUT);
+}
+
+void loop() {
+    digitalWrite(LED_PIN, HIGH);
+    delay(1000);
+    digitalWrite(LED_PIN, LOW);
+    delay(1000);
+}`,
+                sensor: `// ${type.toUpperCase()} - Lecture Capteur
+#include <Arduino.h>
+
+const int SENSOR_PIN = A0;
+
+void setup() {
+    Serial.begin(9600);
+    pinMode(SENSOR_PIN, INPUT);
+}
+
+void loop() {
+    int sensorValue = analogRead(SENSOR_PIN);
+    Serial.print("Valeur capteur: ");
+    Serial.println(sensorValue);
+    delay(500);
+}`
+            };
+            
+            return { "main.cpp": templates[template] || templates.blank };
+        }
+
+        // Gestion des microcontrôleurs
+        function loadMicrocontrollers() {
+            const microcontrollers = [
+                { name: "Arduino Uno", id: "arduino-uno", selected: true },
+                { name: "ESP32 DevKit", id: "esp32-devkit", selected: false },
+                { name: "STM32 Blue Pill", id: "stm32-bluepill", selected: false },
+                { name: "Arduino Nano", id: "arduino-nano", selected: false }
+            ];
+            
+            const microList = document.getElementById('microcontroller-list');
+            microList.innerHTML = '';
+            
+            microcontrollers.forEach(micro => {
+                const microEl = document.createElement('div');
+                microEl.className = `micro-item ${micro.selected ? 'selected' : ''}`;
+                microEl.innerHTML = `
+                    <i class="fas fa-microchip"></i>
+                    <h5>${micro.name}</h5>
+                `;
+                microEl.onclick = () => selectMicrocontroller(micro.id);
+                microList.appendChild(microEl);
+            });
+        }
+
+        function selectMicrocontroller(id) {
+            document.querySelectorAll('.micro-item').forEach(item => {
+                item.classList.remove('selected');
+            });
+            event.target.closest('.micro-item').classList.add('selected');
+            addToTerminal(`✅ Microcontrôleur sélectionné: ${id}`);
+        }
+
+        function showMicrocontrollerModal() {
+            document.getElementById('microcontrollerModal').classList.add('active');
+        }
+
+        function saveMicrocontrollerConfig() {
+            const port = document.getElementById('serial-port').value;
+            const baud = document.getElementById('baud-rate').value;
+            addToTerminal(`✅ Configuration sauvegardée - Port: ${port}, Baud: ${baud}`);
+            hideModal('microcontrollerModal');
+        }
+
+        // Gestion des bibliothèques
+        function loadLibraries() {
+            const libraries = [
+                { name: "Servo", installed: true },
+                { name: "WiFi", installed: false },
+                { name: "SPI", installed: true },
+                { name: "I2C", installed: true },
+                { name: "Adafruit_Sensor", installed: false }
+            ];
+            
+            const libList = document.getElementById('libraries-list');
+            libList.innerHTML = '';
+            
+            libraries.forEach(lib => {
+                const libEl = document.createElement('div');
+                libEl.className = 'library-item';
+                libEl.innerHTML = `
+                    <span>${lib.name}</span>
+                    <button class="btn ${lib.installed ? 'btn-success' : 'btn-primary'}" 
+                            onclick="toggleLibrary('${lib.name}')">
+                        ${lib.installed ? 'Désinstaller' : 'Installer'}
+                    </button>
+                `;
+                libList.appendChild(libEl);
+            });
+        }
+
+        function toggleLibrary(name) {
+            const button = event.target;
+            const isInstalled = button.textContent === 'Désinstaller';
+            
+            if (isInstalled) {
+                button.textContent = 'Installer';
+                button.className = 'btn btn-primary';
+                addToTerminal(`📦 Bibliothèque "${name}" désinstallée`);
+            } else {
+                button.textContent = 'Désinstaller';
+                button.className = 'btn btn-success';
+                addToTerminal(`📦 Bibliothèque "${name}" installée`);
+            }
+        }
+
+        // Fonctions de l'éditeur
+        function compileCode() {
+            const optimization = document.getElementById('optimization-level').value;
+            const warnings = document.getElementById('warnings-level').value;
+            
+            addToTerminal(`🔨 Compilation en cours... (${optimization} ${warnings})`);
+            
+            setTimeout(() => {
+                const success = Math.random() > 0.1; // 90% de succès
+                if (success) {
+                    addToTerminal('✅ Compilation réussie!');
+                    addToTerminal('📊 Taille du programme: 1,456 bytes (4% utilisé)');
+                } else {
+                    addToTerminal('❌ Erreurs de compilation détectées');
+                    addToTerminal('   error: expected \';\' before \'}\' token');
+                }
+            }, 2000);
+        }
+
+        function uploadCode() {
+            addToTerminal('🔌 Recherche de microcontrôleurs...');
+            
+            setTimeout(() => {
+                addToTerminal('✅ Arduino Uno détecté sur COM3');
+                addToTerminal('📤 Téléversement en cours...');
+                
+                setTimeout(() => {
+                    addToTerminal('✅ Téléversement réussi!');
+                    addToTerminal('🎯 Programme exécuté avec succès');
+                }, 1500);
+            }, 1000);
+        }
+
+        function saveCode() {
+            const currentFile = getCurrentFile();
+            currentProject.files[currentFile] = aceEditor.getValue();
+            addToTerminal(`💾 Fichier sauvegardé: ${currentFile}`);
+        }
+
+        function newFile() {
+            const fileName = prompt("Nom du nouveau fichier:", "nouveau.cpp");
+            if (fileName) {
+                currentProject.files[fileName] = "// Nouveau fichier\n#include <Arduino.h>\n\nvoid setup() {\n    \n}\n\nvoid loop() {\n    \n}";
+                openFile(fileName);
+                addToTerminal(`📄 Nouveau fichier créé: ${fileName}`);
+            }
+        }
+
+        function openFile(fileName) {
+            if (!openTabs.includes(fileName)) {
+                openTabs.push(fileName);
+                const tab = document.createElement('div');
+                tab.className = 'editor-tab';
+                tab.setAttribute('data-file', fileName);
+                tab.innerHTML = `
+                    <i class="fas fa-file-code"></i>
+                    ${fileName}
+                    <span class="tab-close" onclick="closeTab('${fileName}')"><i class="fas fa-times"></i></span>
+                `;
+                tab.onclick = () => switchToFile(fileName);
+                document.getElementById('editor-tabs').appendChild(tab);
+            }
+            switchToFile(fileName);
+        }
+
+        function switchToFile(fileName) {
+            // Mettre à jour les onglets
+            document.querySelectorAll('.editor-tab').forEach(tab => {
+                tab.classList.remove('active');
+                if (tab.getAttribute('data-file') === fileName) {
+                    tab.classList.add('active');
+                }
+            });
+            
+            // Mettre à jour les fichiers
+            document.querySelectorAll('.file-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.getAttribute('data-file') === fileName) {
+                    item.classList.add('active');
+                }
+            });
+            
+            // Charger le contenu du fichier
+            aceEditor.setValue(currentProject.files[fileName] || "// Fichier vide", -1);
+            document.getElementById('current-file').textContent = `${fileName} - ${currentProject.name}`;
+        }
+
+        function closeTab(fileName) {
+            if (openTabs.length <= 1) {
+                addToTerminal("❌ Impossible de fermer le dernier onglet");
+                return;
+            }
+            
+            const index = openTabs.indexOf(fileName);
+            if (index > -1) {
+                openTabs.splice(index, 1);
+            }
+            
+            document.querySelector(`.editor-tab[data-file="${fileName}"]`).remove();
+            
+            // Ouvrir le premier onglet disponible
+            if (openTabs.length > 0) {
+                switchToFile(openTabs[0]);
+            }
+        }
+
+        function getCurrentFile() {
+            const activeTab = document.querySelector('.editor-tab.active');
+            return activeTab ? activeTab.getAttribute('data-file') : "main.cpp";
+        }
+
+        // Terminal
+        function setupTerminal() {
+            const terminalInput = document.getElementById('terminal-input');
+            terminalInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    const command = this.value.trim();
+                    if (command) {
+                        executeTerminalCommand(command);
+                        this.value = '';
+                    }
+                }
+            });
+        }
+
+        function executeTerminalCommand(command) {
+            addToTerminal(`$ ${command}`);
+            
+            const commands = {
+                'help': 'Commandes disponibles: help, clear, version, list, compile',
+                'clear': () => { document.getElementById('terminal-output').innerHTML = ''; },
+                'version': 'C++ IDE Mobile v2.1.0 - Compilateur GCC 11.2.0',
+                'list': 'main.cpp, config.h, pins.h',
+                'compile': () => compileCode()
+            };
+            
+            if (commands[command]) {
+                if (typeof commands[command] === 'function') {
+                    commands[command]();
+                } else {
+                    addToTerminal(commands[command]);
+                }
+            } else {
+                addToTerminal(`Commande non trouvée: ${command}`);
+            }
+        }
+
+        function addToTerminal(message) {
+            const output = document.getElementById('terminal-output');
+            const line = document.createElement('div');
+            line.className = 'terminal-line';
+            line.textContent = message;
+            output.appendChild(line);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        // Utilitaires
+        function hideModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function showDocumentation() {
+            addToTerminal('📚 Ouverture de la documentation...');
+            // Dans une vraie implémentation, ouvrir une nouvelle fenêtre avec la doc
+        }
+
+        function showAPIDocs() {
+            addToTerminal('📖 Ouverture de l\'API C++...');
+            // Dans une vraie implémentation, ouvrir la documentation API
+        }
+
+        // Raccourcis clavier
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey) {
+                switch(e.key) {
+                    case 's':
+                        e.preventDefault();
+                        saveCode();
+                        break;
+                    case 'c':
+                        e.preventDefault();
+                        compileCode();
+                        break;
+                    case 'u':
+                        e.preventDefault();
+                        uploadCode();
+                        break;
+                }
+            }
+        });
+    </script>
+</body>
+</html>
